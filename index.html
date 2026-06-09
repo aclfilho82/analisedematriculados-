@@ -1,0 +1,498 @@
+
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Análise de Matrículas - Uninassau</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0/dist/chartjs-plugin-datalabels.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 { font-size: 2em; margin-bottom: 10px; }
+        .header p { opacity: 0.9; }
+        .upload-section { padding: 30px; background: #f8f9fa; border-bottom: 1px solid #e0e0e0; }
+        .upload-area {
+            border: 2px dashed #667eea;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .upload-area:hover { background: #f0f0ff; border-color: #764ba2; }
+        .upload-area input { display: none; }
+        .upload-icon { font-size: 48px; margin-bottom: 10px; }
+        .filters-section { padding: 20px 30px; background: white; border-bottom: 1px solid #e0e0e0; }
+        .filters-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .filter-group { display: flex; flex-direction: column; }
+        .filter-group label { font-weight: 600; margin-bottom: 5px; color: #333; font-size: 0.9em; }
+        .filter-group select, .filter-group input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 5px; font-size: 0.9em; }
+        .filter-row { display: flex; gap: 10px; align-items: center; }
+        .filter-row input { flex: 1; }
+        .stats-section { padding: 30px; background: #f8f9fa; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            text-align: center;
+            transition: transform 0.3s;
+        }
+        .stat-card:hover { transform: translateY(-5px); }
+        .stat-card h3 { color: #667eea; font-size: 0.9em; margin-bottom: 10px; }
+        .stat-number { font-size: 2em; font-weight: bold; color: #333; }
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 30px;
+            margin-top: 30px;
+        }
+        .full-width-chart { grid-column: 1 / -1; width: 100%; }
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .chart-container h3 { margin-bottom: 20px; color: #333; text-align: center; }
+        canvas { max-height: 400px; width: 100%; }
+        #mediaIdadeCursoChart { max-height: 700px; min-height: 600px; height: auto; width: 100%; }
+        .btn-group { display: flex; gap: 10px; justify-content: flex-end; margin-bottom: 20px; }
+        .btn-pdf {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-pdf:hover { background: #c82333; }
+        .btn-reset {
+            background: #6c757d;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: background 0.3s;
+        }
+        .btn-reset:hover { background: #5a6268; }
+        @media (max-width: 768px) {
+            .charts-grid { grid-template-columns: 1fr; }
+            #mediaIdadeCursoChart { min-height: 500px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>📊 Sistema de Análise de Matrículas</h1>
+        <p>Upload do arquivo CSV para visualizar estatísticas e gráficos interativos</p>
+    </div>
+    <div class="upload-section">
+        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+            <div class="upload-icon">📁</div>
+            <p>Clique para fazer upload do arquivo CSV ou Excel</p>
+            <p style="font-size: 0.8em; color: #666; margin-top: 10px;">Formatos aceitos: .csv, .xlsx, .xls</p>
+            <input type="file" id="fileInput" accept=".csv,.xlsx,.xls">
+        </div>
+    </div>
+    <div class="filters-section" id="filtersSection" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h3>🔍 Filtros Interligados</h3>
+                <p style="font-size: 0.85em; color: #666;">Os filtros se interligam automaticamente com os dados dos alunos e cursos</p>
+            </div>
+            <div class="btn-group">
+                <button class="btn-pdf" id="btnExportPDF">📄 Baixar Relatório em PDF</button>
+            </div>
+        </div>
+        <div class="filters-grid">
+            <div class="filter-group"><label>Curso</label><select id="filterCurso"></select></div>
+            <div class="filter-group"><label>Período</label><select id="filterPeriodo"></select></div>
+            <div class="filter-group"><label>Sexo</label><select id="filterSexo"></select></div>
+            <div class="filter-group"><label>Cidade</label><select id="filterCidade"></select></div>
+            <div class="filter-group">
+                <label>Faixa Etária</label>
+                <select id="filterIdade"><option value="">Todas as Idades</option><option value="jovem">Jovens (Até 25 anos)</option><option value="adulto">Adultos (26-40 anos)</option><option value="idoso">Mais de 40 anos</option></select>
+            </div>
+            <div class="filter-group">
+                <label>Intervalo de Idade</label>
+                <div class="filter-row"><input type="number" id="idadeMin" placeholder="Idade mínima"><span>a</span><input type="number" id="idadeMax" placeholder="Idade máxima"></div>
+            </div>
+        </div>
+        <button class="btn-reset" onclick="resetFilters()">Resetar Filtros</button>
+    </div>
+    <div id="content" style="display: none;">
+        <div class="stats-section" id="statsSection">
+            <div class="stats-grid" id="statsGrid"></div>
+            <div class="charts-grid" id="chartsGrid">
+                <div class="chart-container"><h3>📚 Matrículas por Curso</h3><canvas id="cursoChart"></canvas></div>
+                <div class="chart-container"><h3>👥 Distribuição por Sexo</h3><canvas id="sexoChart"></canvas></div>
+                <div class="chart-container"><h3>📅 Matrículas por Período</h3><canvas id="periodoChart"></canvas></div>
+                <div class="chart-container"><h3>🏙️ Matrículas por Cidade</h3><canvas id="cidadeChart"></canvas></div>
+                <div class="chart-container"><h3>🎓 Alunos por Curso e Cidade</h3><canvas id="cursoCidadeChart"></canvas></div>
+                <div class="chart-container"><h3>📊 Distribuição por Idade</h3><canvas id="idadeChart"></canvas></div>
+                <div class="chart-container full-width-chart" id="mediaIdadeContainer"><h3>📈 Média de Idade por Curso</h3><canvas id="mediaIdadeCursoChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    Chart.register(ChartDataLabels);
+    let dadosCompletos = [], dadosFiltrados = [], charts = {};
+
+    function calcularIdade(dataNascimento) {
+        if (!dataNascimento) return null;
+        let partes = dataNascimento.split('/');
+        if (partes.length === 3) {
+            const dia = parseInt(partes[0], 10), mes = parseInt(partes[1], 10) - 1, ano = parseInt(partes[2], 10);
+            if (isNaN(dia) || isNaN(mes) || isNaN(ano)) return null;
+            const data = new Date(ano, mes, dia);
+            if (isNaN(data.getTime())) return null;
+            const hoje = new Date();
+            let idade = hoje.getFullYear() - data.getFullYear();
+            const mesAtual = hoje.getMonth(), diaAtual = hoje.getDate();
+            if (mesAtual < mes || (mesAtual === mes && diaAtual < dia)) idade--;
+            return idade;
+        }
+        return null;
+    }
+
+    function getFaixaEtaria(idade) {
+        if (!idade) return 'Desconhecido';
+        if (idade <= 25) return 'Jovens (Até 25 anos)';
+        if (idade <= 40) return 'Adultos (26-40 anos)';
+        return 'Mais de 40 anos';
+    }
+
+    function processData(data) {
+        dadosCompletos = data.map(item => {
+            const idade = calcularIdade(item['Dt. Nascimento']);
+            return { ...item, Idade: idade, FaixaEtaria: getFaixaEtaria(idade) };
+        });
+        dadosFiltrados = [...dadosCompletos];
+        document.getElementById('filtersSection').style.display = 'block';
+        document.getElementById('content').style.display = 'block';
+        populateFilters();
+        updateStats();
+        updateCharts();
+    }
+
+    function readCSV(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const text = e.target.result;
+            const separator = text.includes(';') ? ';' : ',';
+            const lines = text.split('\n');
+            const headers = lines[0].split(separator).map(h => h.trim().replace(/^"|"$/g, ''));
+            const data = [];
+            for (let i = 1; i < lines.length; i++) {
+                if (lines[i].trim()) {
+                    let values = lines[i].split(separator).map(v => v.trim().replace(/^"|"$/g, ''));
+                    const row = {};
+                    headers.forEach((header, index) => { row[header] = values[index] || ''; });
+                    data.push(row);
+                }
+            }
+            processData(data);
+        };
+        reader.readAsText(file, 'UTF-8');
+    }
+
+    function readExcel(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+            processData(jsonData);
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const extension = file.name.split('.').pop().toLowerCase();
+        if (extension === 'csv') readCSV(file);
+        else if (extension === 'xlsx' || extension === 'xls') readExcel(file);
+        else alert('Por favor, selecione um arquivo CSV ou Excel válido!');
+    });
+
+    function populateFilters() {
+        const cursos = [...new Set(dadosCompletos.map(d => d.Curso).filter(c => c && c.trim()))];
+        const periodos = [...new Set(dadosCompletos.map(d => d.Periodo).filter(p => p && p.trim()))];
+        const sexos = [...new Set(dadosCompletos.map(d => d.Sexo).filter(s => s && s.trim()))];
+        const cidades = [...new Set(dadosCompletos.map(d => d.Cidade).filter(c => c && c.trim()))];
+        populateSelect('filterCurso', cursos.sort(), 'Todos os Cursos');
+        populateSelect('filterPeriodo', periodos.sort((a,b) => parseFloat(a) - parseFloat(b)), 'Todos os Períodos');
+        populateSelect('filterSexo', sexos.sort(), 'Todos');
+        populateSelect('filterCidade', cidades.sort(), 'Todas as Cidades');
+        document.getElementById('filterCurso').addEventListener('change', applyFilters);
+        document.getElementById('filterPeriodo').addEventListener('change', applyFilters);
+        document.getElementById('filterSexo').addEventListener('change', applyFilters);
+        document.getElementById('filterCidade').addEventListener('change', applyFilters);
+        document.getElementById('filterIdade').addEventListener('change', applyFilters);
+        document.getElementById('idadeMin').addEventListener('input', applyFilters);
+        document.getElementById('idadeMax').addEventListener('input', applyFilters);
+    }
+
+    function populateSelect(id, options, defaultText) {
+        const select = document.getElementById(id);
+        select.innerHTML = `<option value="">${defaultText}</option>`;
+        options.forEach(opt => { if (opt && opt.trim()) select.innerHTML += `<option value="${opt.replace(/"/g, '&quot;')}">${opt}</option>`; });
+    }
+
+    function applyFilters() {
+        const curso = document.getElementById('filterCurso').value;
+        const periodo = document.getElementById('filterPeriodo').value;
+        const sexo = document.getElementById('filterSexo').value;
+        const cidade = document.getElementById('filterCidade').value;
+        const faixaEtaria = document.getElementById('filterIdade').value;
+        const idadeMin = document.getElementById('idadeMin').value;
+        const idadeMax = document.getElementById('idadeMax').value;
+        dadosFiltrados = dadosCompletos.filter(item => {
+            if (curso && item.Curso !== curso) return false;
+            if (periodo && item.Periodo !== periodo) return false;
+            if (sexo && item.Sexo !== sexo) return false;
+            if (cidade && item.Cidade !== cidade) return false;
+            if (faixaEtaria === 'jovem' && (item.Idade > 25 || !item.Idade)) return false;
+            if (faixaEtaria === 'adulto' && (item.Idade < 26 || item.Idade > 40 || !item.Idade)) return false;
+            if (faixaEtaria === 'idoso' && (item.Idade <= 40 || !item.Idade)) return false;
+            if (idadeMin && item.Idade < parseInt(idadeMin)) return false;
+            if (idadeMax && item.Idade > parseInt(idadeMax)) return false;
+            return true;
+        });
+        updateStats();
+        updateCharts();
+    }
+
+    function resetFilters() {
+        document.getElementById('filterCurso').value = '';
+        document.getElementById('filterPeriodo').value = '';
+        document.getElementById('filterSexo').value = '';
+        document.getElementById('filterCidade').value = '';
+        document.getElementById('filterIdade').value = '';
+        document.getElementById('idadeMin').value = '';
+        document.getElementById('idadeMax').value = '';
+        applyFilters();
+    }
+
+    function updateStats() {
+        const total = dadosFiltrados.length;
+        const cursos = [...new Set(dadosFiltrados.map(d => d.Curso).filter(c => c))].length;
+        const cidades = [...new Set(dadosFiltrados.map(d => d.Cidade).filter(c => c))].length;
+        const masculino = dadosFiltrados.filter(d => d.Sexo === 'M' || d.Sexo === 'MASCULINO').length;
+        const feminino = dadosFiltrados.filter(d => d.Sexo === 'F' || d.Sexo === 'FEMININO').length;
+        const idades = dadosFiltrados.map(d => d.Idade).filter(i => i && !isNaN(i));
+        const idadeMedia = idades.length > 0 ? (idades.reduce((a,b) => a + b, 0) / idades.length).toFixed(1) : 0;
+        const idadeMin = idades.length > 0 ? Math.min(...idades) : 0;
+        const idadeMax = idades.length > 0 ? Math.max(...idades) : 0;
+        document.getElementById('statsGrid').innerHTML = `
+            <div class="stat-card"><h3>Total de Matrículas</h3><div class="stat-number">${total}</div></div>
+            <div class="stat-card"><h3>Cursos Ofertados</h3><div class="stat-number">${cursos}</div></div>
+            <div class="stat-card"><h3>Cidades de Origem</h3><div class="stat-number">${cidades}</div></div>
+            <div class="stat-card"><h3>Média de Idade</h3><div class="stat-number">${idadeMedia} anos</div></div>
+            <div class="stat-card"><h3>Idade Mín/Máx</h3><div class="stat-number">${idadeMin} / ${idadeMax} anos</div></div>
+            <div class="stat-card"><h3>Alunos (Masc/Fem)</h3><div class="stat-number">${masculino} / ${feminino}</div></div>
+        `;
+    }
+
+    function destroyChart(chartName) { if (charts[chartName]) { charts[chartName].destroy(); charts[chartName] = null; } }
+
+    const barDatalabels = { align: 'top', anchor: 'end', offset: 8, color: '#2c3e50', backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 4, padding: { left: 5, right: 5, top: 3, bottom: 3 }, font: { weight: 'bold', size: 11 }, formatter: (value) => value };
+    const pieDatalabels = { color: 'white', backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 4, padding: { left: 6, right: 6, top: 4, bottom: 4 }, font: { weight: 'bold', size: 12 }, formatter: (value, context) => { const total = context.dataset.data.reduce((a,b)=>a+b,0); const percent = total > 0 ? ((value/total)*100).toFixed(1) : 0; return `${value} (${percent}%)`; } };
+    function truncateText(text, maxLength) { if (!text) return ''; if (text.length <= maxLength) return text; return text.substring(0, maxLength - 3) + '...'; }
+
+    function updateCharts() {
+        const totalGeral = dadosFiltrados.length;
+        // Curso
+        let cursosCount = {};
+        dadosFiltrados.forEach(item => { if (item.Curso) cursosCount[item.Curso] = (cursosCount[item.Curso] || 0) + 1; });
+        const cursosOrdenados = Object.entries(cursosCount).sort((a,b)=>b[1]-a[1]).slice(0,12);
+        const maxCurso = cursosOrdenados.length ? Math.max(...cursosOrdenados.map(c=>c[1])) : 0;
+        destroyChart('curso');
+        charts.curso = new Chart(document.getElementById('cursoChart'), { type: 'bar', data: { labels: cursosOrdenados.map(c=>truncateText(c[0],28)), datasets: [{ label: 'Número de Matrículas', data: cursosOrdenados.map(c=>c[1]), backgroundColor: 'rgba(102, 126, 234, 0.7)', borderColor: 'rgba(102, 126, 234, 1)', borderWidth: 1 }] }, options: { responsive: true, maintainAspectRatio: true, layout: { padding: { top: 30, bottom: 10 } }, plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw} (${((ctx.raw/totalGeral)*100).toFixed(1)}%)` } }, datalabels: barDatalabels }, scales: { y: { beginAtZero: true, suggestedMax: maxCurso + Math.ceil(maxCurso * 0.1) + 1, title: { display: true, text: 'Quantidade' } }, x: { ticks: { autoSkip: true, maxRotation: 35, minRotation: 25, font: { size: 10 } } } } } });
+        // Sexo
+        let masculino = 0, feminino = 0;
+        dadosFiltrados.forEach(item => { const sexo = (item.Sexo || '').toUpperCase(); if (sexo === 'M' || sexo === 'MASCULINO') masculino++; else if (sexo === 'F' || sexo === 'FEMININO') feminino++; });
+        const totalSexo = masculino + feminino;
+        destroyChart('sexo');
+        charts.sexo = new Chart(document.getElementById('sexoChart'), { type: 'pie', data: { labels: ['Masculino', 'Feminino'], datasets: [{ data: [masculino, feminino], backgroundColor: ['#667eea', '#f093fb'], borderWidth: 1 }] }, options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw} (${((ctx.raw/totalSexo)*100).toFixed(1)}%)` } }, datalabels: pieDatalabels } } });
+        // Período
+        let periodoCount = {};
+        dadosFiltrados.forEach(item => { if (item.Periodo) periodoCount[item.Periodo] = (periodoCount[item.Periodo] || 0) + 1; });
+        const periodosOrdenados = Object.entries(periodoCount).sort((a,b)=>parseFloat(a[0])-parseFloat(b[0]));
+        const totalPeriodo = periodosOrdenados.reduce((s,p)=>s+p[1],0);
+        const maxPeriodo = periodosOrdenados.length ? Math.max(...periodosOrdenados.map(p=>p[1])) : 0;
+        destroyChart('periodo');
+        charts.periodo = new Chart(document.getElementById('periodoChart'), { type: 'bar', data: { labels: periodosOrdenados.map(p=>`${p[0]}º Período`), datasets: [{ label: 'Alunos por Período', data: periodosOrdenados.map(p=>p[1]), backgroundColor: 'rgba(118, 75, 162, 0.7)', borderColor: 'rgba(118, 75, 162, 1)', borderWidth: 2 }] }, options: { responsive: true, maintainAspectRatio: true, layout: { padding: { top: 30 } }, plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw} (${((ctx.raw/totalPeriodo)*100).toFixed(1)}%)` } }, datalabels: barDatalabels }, scales: { y: { beginAtZero: true, suggestedMax: maxPeriodo + Math.ceil(maxPeriodo * 0.1) + 1, title: { display: true, text: 'Quantidade de Alunos' } } } } });
+        // Cidade
+        let cidadeCount = {};
+        dadosFiltrados.forEach(item => { if (item.Cidade) cidadeCount[item.Cidade] = (cidadeCount[item.Cidade] || 0) + 1; });
+        const cidadesOrdenadas = Object.entries(cidadeCount).sort((a,b)=>b[1]-a[1]).slice(0,10);
+        const totalCidade = cidadesOrdenadas.reduce((s,c)=>s+c[1],0);
+        const maxCidade = cidadesOrdenadas.length ? Math.max(...cidadesOrdenadas.map(c=>c[1])) : 0;
+        destroyChart('cidade');
+        charts.cidade = new Chart(document.getElementById('cidadeChart'), { type: 'bar', data: { labels: cidadesOrdenadas.map(c=>truncateText(c[0],20)), datasets: [{ label: 'Número de Matrículas', data: cidadesOrdenadas.map(c=>c[1]), backgroundColor: 'rgba(67, 233, 123, 0.7)', borderColor: 'rgba(67, 233, 123, 1)', borderWidth: 1 }] }, options: { responsive: true, maintainAspectRatio: true, layout: { padding: { top: 30 } }, plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw} (${((ctx.raw/totalCidade)*100).toFixed(1)}%)` } }, datalabels: barDatalabels }, scales: { y: { beginAtZero: true, suggestedMax: maxCidade + Math.ceil(maxCidade * 0.1) + 1 } } } });
+        // Curso e Cidade
+        let cursoCidade = {};
+        dadosFiltrados.forEach(item => { if (item.Curso && item.Cidade) { const key = `${item.Curso} - ${item.Cidade}`; cursoCidade[key] = (cursoCidade[key] || 0) + 1; } });
+        const topCombinacoes = Object.entries(cursoCidade).sort((a,b)=>b[1]-a[1]).slice(0,8);
+        const totalCombinacoes = topCombinacoes.reduce((s,c)=>s+c[1],0);
+        const maxComb = topCombinacoes.length ? Math.max(...topCombinacoes.map(c=>c[1])) : 0;
+        destroyChart('cursoCidade');
+        charts.cursoCidade = new Chart(document.getElementById('cursoCidadeChart'), { type: 'bar', data: { labels: topCombinacoes.map(c=>truncateText(c[0],28)), datasets: [{ label: 'Número de Alunos', data: topCombinacoes.map(c=>c[1]), backgroundColor: 'rgba(250, 112, 154, 0.7)', borderColor: 'rgba(250, 112, 154, 1)', borderWidth: 1 }] }, options: { responsive: true, maintainAspectRatio: true, layout: { padding: { top: 30 } }, plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw} (${((ctx.raw/totalCombinacoes)*100).toFixed(1)}%)` } }, datalabels: barDatalabels }, scales: { y: { beginAtZero: true, suggestedMax: maxComb + Math.ceil(maxComb * 0.1) + 1 } }, x: { ticks: { autoSkip: true, maxRotation: 35, minRotation: 25, font: { size: 9 } } } } });
+        // Distribuição por Idade
+        let faixaEtariaCount = {};
+        dadosFiltrados.forEach(item => { if (item.FaixaEtaria && item.FaixaEtaria !== 'Desconhecido') faixaEtariaCount[item.FaixaEtaria] = (faixaEtariaCount[item.FaixaEtaria] || 0) + 1; });
+        const totalFaixa = Object.values(faixaEtariaCount).reduce((a,b)=>a+b,0);
+        destroyChart('idade');
+        charts.idade = new Chart(document.getElementById('idadeChart'), { type: 'pie', data: { labels: Object.keys(faixaEtariaCount), datasets: [{ data: Object.values(faixaEtariaCount), backgroundColor: ['#4CAF50', '#2196F3', '#FF9800'], borderWidth: 1 }] }, options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw} (${((ctx.raw/totalFaixa)*100).toFixed(1)}%)` } }, datalabels: pieDatalabels } } });
+        // Média de Idade por Curso
+        let idadePorCurso = {};
+        dadosFiltrados.forEach(item => { if (item.Curso && item.Idade && !isNaN(item.Idade) && item.Idade > 0) { const curso = item.Curso.trim(); if (!idadePorCurso[curso]) idadePorCurso[curso] = { soma: 0, count: 0 }; idadePorCurso[curso].soma += item.Idade; idadePorCurso[curso].count++; } });
+        let mediaIdadeCursos = Object.entries(idadePorCurso).map(([curso, dados]) => ({ curso, media: dados.soma / dados.count })).sort((a,b)=>b.media - a.media).slice(0,20);
+        if (mediaIdadeCursos.length === 0) mediaIdadeCursos = [{ curso: "Sem dados de idade", media: 0 }];
+        const maxMedia = Math.max(...mediaIdadeCursos.map(c => c.media), 0);
+        const suggestedMaxY = maxMedia + (maxMedia * 0.2) + 2;
+        destroyChart('mediaIdadeCurso');
+        charts.mediaIdadeCurso = new Chart(document.getElementById('mediaIdadeCursoChart'), { type: 'bar', data: { labels: mediaIdadeCursos.map(c => c.curso.length > 55 ? c.curso.substring(0,52)+'...' : c.curso), datasets: [{ label: 'Média de Idade (anos)', data: mediaIdadeCursos.map(c => parseFloat(c.media.toFixed(1))), backgroundColor: 'rgba(255, 152, 0, 0.7)', borderColor: 'rgba(255, 152, 0, 1)', borderWidth: 1, barPercentage: 0.8, categoryPercentage: 0.85 }] }, options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 50, bottom: 45, left: 20, right: 20 } }, plugins: { tooltip: { callbacks: { label: (ctx) => `Média: ${ctx.raw} anos` } }, datalabels: { ...barDatalabels, formatter: (value) => `${value} anos`, offset: 16, align: 'top', anchor: 'end', backgroundColor: 'rgba(0,0,0,0.75)', color: 'white', borderRadius: 6, padding: { left: 6, right: 6, top: 4, bottom: 4 }, font: { weight: 'bold', size: 11 } }, legend: { position: 'top', labels: { font: { size: 12 } } } }, scales: { y: { beginAtZero: true, suggestedMax: suggestedMaxY, title: { display: true, text: 'Idade (anos)', font: { size: 12, weight: 'bold' } }, ticks: { callback: (value) => value + ' anos', stepSize: 5 } }, x: { ticks: { autoSkip: false, maxRotation: 55, minRotation: 50, font: { size: 9.5, weight: 'normal' } }, title: { display: true, text: 'Curso', font: { size: 12, weight: 'bold' } } } } } });
+    }
+
+    // ==================== NOVA FUNÇÃO DE EXPORTAÇÃO PDF COMPLETA ====================
+    document.getElementById('btnExportPDF').addEventListener('click', async function() {
+        const btn = this;
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '⏳ Gerando PDF...';
+        btn.disabled = true;
+
+        try {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('landscape', 'mm', 'a4');
+            let currentPage = 0;
+
+            // Função auxiliar para capturar elemento com escala e retornar imagem
+            async function captureElement(element, scale = 2.5) {
+                return await html2canvas(element, { scale: scale, backgroundColor: '#ffffff', logging: false });
+            }
+
+            // 1. Cabeçalho e estatísticas (primeira página)
+            const headerDiv = document.createElement('div');
+            const now = new Date();
+            const dataHora = now.toLocaleString('pt-BR');
+            headerDiv.style.padding = '20px';
+            headerDiv.style.textAlign = 'center';
+            headerDiv.style.backgroundColor = 'white';
+            headerDiv.innerHTML = `
+                <h1 style="color:#667eea;">📊 Relatório de Análise de Matrículas</h1>
+                <p>Gerado em: ${dataHora} | Total de registros: ${dadosFiltrados.length}</p>
+                <p>Filtros aplicados: ${getActiveFilters()}</p>
+                <hr style="margin: 10px 0;">
+            `;
+            document.body.appendChild(headerDiv);
+            const headerImg = await captureElement(headerDiv, 2);
+            document.body.removeChild(headerDiv);
+            pdf.addImage(headerImg.toDataURL('image/png'), 'PNG', 10, 10, pdf.internal.pageSize.getWidth() - 20, 0);
+            
+            // Estatísticas (cards)
+            const statsGrid = document.getElementById('statsGrid');
+            if (statsGrid) {
+                pdf.addPage();
+                const statsImg = await captureElement(statsGrid, 2.5);
+                pdf.addImage(statsImg.toDataURL('image/png'), 'PNG', 10, 10, pdf.internal.pageSize.getWidth() - 20, 0);
+            }
+
+            // 2. Capturar cada gráfico individualmente (cada container .chart-container)
+            const chartContainers = document.querySelectorAll('#chartsGrid .chart-container');
+            for (let i = 0; i < chartContainers.length; i++) {
+                const container = chartContainers[i];
+                // Força atualização do canvas interno (opcional, mas seguro)
+                const canvas = container.querySelector('canvas');
+                if (canvas && charts[Object.keys(charts).find(key => charts[key] && charts[key].canvas === canvas)]) {
+                    // Atualiza o gráfico para garantir renderização recente
+                    const chartKey = Object.keys(charts).find(key => charts[key] && charts[key].canvas === canvas);
+                    if (chartKey && charts[chartKey]) charts[chartKey].update();
+                    await new Promise(r => setTimeout(r, 50));
+                }
+                // Captura o container inteiro
+                const imgData = await captureElement(container, 2.5);
+                pdf.addPage();
+                pdf.addImage(imgData.toDataURL('image/png'), 'PNG', 10, 10, pdf.internal.pageSize.getWidth() - 20, 0);
+            }
+
+            // Salvar PDF
+            pdf.save(`relatorio_matriculas_${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}.pdf`);
+        } catch (error) {
+            console.error('Erro ao gerar PDF:', error);
+            alert('Ocorreu um erro ao gerar o PDF. Tente novamente.');
+        } finally {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+    });
+
+    function getActiveFilters() {
+        const curso = document.getElementById('filterCurso').value;
+        const periodo = document.getElementById('filterPeriodo').value;
+        const sexo = document.getElementById('filterSexo').value;
+        const cidade = document.getElementById('filterCidade').value;
+        const faixaEtaria = document.getElementById('filterIdade').value;
+        const filtrosAtivos = [];
+        if (curso) filtrosAtivos.push(`Curso: ${curso}`);
+        if (periodo) filtrosAtivos.push(`Período: ${periodo}º`);
+        if (sexo) filtrosAtivos.push(`Sexo: ${sexo === 'M' ? 'Masculino' : 'Feminino'}`);
+        if (cidade) filtrosAtivos.push(`Cidade: ${cidade}`);
+        if (faixaEtaria === 'jovem') filtrosAtivos.push('Faixa: Jovens (até 25 anos)');
+        if (faixaEtaria === 'adulto') filtrosAtivos.push('Faixa: Adultos (26-40 anos)');
+        if (faixaEtaria === 'idoso') filtrosAtivos.push('Faixa: Mais de 40 anos');
+        return filtrosAtivos.length > 0 ? filtrosAtivos.join(', ') : 'Nenhum filtro aplicado';
+    }
+</script>
+</body>
+</html>
